@@ -11,6 +11,9 @@ import {
 } from "@/components/ui/breadcrumb";
 import { MobileSidebar } from "@/components/Sidebar";
 
+// Segments affichés sous un autre nom (les autres restent tels quels)
+const LIBELLES: Record<string, string> = { workflows: "CostPilot" };
+
 function BreadCrumbHeader() {
   const pathname = usePathname();
   const paths = pathname === "/" ? [""] : pathname?.split("/");
@@ -27,7 +30,7 @@ function BreadCrumbHeader() {
                   className="capitalize text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" 
                   href={`/${path}`}
                 >
-                  {path === "" ? "Home" : path.replace("-", " ")}
+                  {path === "" ? "Home" : LIBELLES[path] ?? path.replace("-", " ")}
                 </BreadcrumbLink>
               </BreadcrumbItem>
               {index !== paths.length - 1 && (
