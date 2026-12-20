@@ -18,7 +18,7 @@ import { ParametresDialog } from "./ParametresDialog"
 import { useMoisCostPilot } from "./useMoisCostPilot"
 
 // CostPilot : efficience opérationnelle et financière de la main-d'oeuvre directe, du mois et sur 12 mois
-export function CostPilotDashboard() {
+export function CostPilotDashboard({ onglets }: { onglets?: React.ReactNode } = {}) {
 	const { annee, mois, choisir } = useMoisCostPilot()
 	const [tableau, setTableau] = useState<Tableau>()
 	const [chargement, setChargement] = useState(true)
@@ -101,6 +101,8 @@ export function CostPilotDashboard() {
 								</Button>
 							</div>
 						</div>
+
+						{onglets && <div className="mt-2 flex flex-wrap items-center gap-2 border-t pt-2">{onglets}</div>}
 
 						<PeriodBar annee={annee} mois={mois} onChange={choisir} enCours={t?.EnCours} className="mt-2">
 							<span className="ml-auto text-xs text-muted-foreground">

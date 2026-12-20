@@ -19,6 +19,18 @@ const ACTIONS = new Set([
 	'PaieFichier',
 	'ModelePaie',
 	'Export',
+	'Synthese',
+	'ImporterEfficience',
+	'Apercu',
+	'Valider',
+	'Abandonner',
+	'EfficienceFichier',
+	'Parametrage',
+	'Rubrique',
+	'Centre',
+	'Regle',
+	'ParametreEfficience',
+	'MoisEfficience',
 ])
 
 async function relayer(request: NextRequest) {
@@ -55,6 +67,8 @@ async function relayer(request: NextRequest) {
 		if (res.status === 401) {
 			return NextResponse.json({ message: 'Session expirée : reconnectez-vous.' }, { status: 401 })
 		}
+		// 204 / 304 : réponse sans contenu
+		if (res.status === 204 || res.status === 304) return new NextResponse(null, { status: res.status, headers: out })
 		return new NextResponse(await res.arrayBuffer(), { status: res.status, headers: out })
 	} catch {
 		return NextResponse.json({ message: "Le serveur CostPilot ne répond pas. Réessayez dans un instant." }, { status: 502 })

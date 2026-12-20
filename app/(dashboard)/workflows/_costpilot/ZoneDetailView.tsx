@@ -90,7 +90,7 @@ export function ZoneDetailView({ code }: { code: string }) {
 				<div className="rounded-lg border border-border bg-card p-3 shadow-sm sm:px-4 sm:py-3">
 					<div className="flex flex-wrap items-center gap-3">
 						<Button variant="outline" size="icon" className="h-9 w-9" asChild>
-							<Link href={`/workflows?annee=${annee}&mois=${mois}`} aria-label="Retour à CostPilot">
+							<Link href={`/workflows?vue=detail&annee=${annee}&mois=${mois}`} aria-label="Retour à CostPilot">
 								<ArrowLeft className="h-4 w-4" />
 							</Link>
 						</Button>
