@@ -1,10 +1,9 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { Download, Loader2, Plus, Save, Settings2, Trash2 } from "lucide-react"
+import { Download, Loader2, Plus, Save, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -16,12 +15,10 @@ import { ErreurCostPilot, getCostPilot, postCostPilot } from "../api"
 import { fmtDateHeure, fmtDecimal, fmtEuros, fmtNombre, fmtTaux, nomMois } from "../format"
 
 interface Props {
-	open: boolean
-	onOpenChange: (open: boolean) => void
 	annee: number
 	mois: number
 	// Après une modification : la synthèse est recalculée
-	onModifie: () => void
+	onModifie?: () => void
 }
 
 const STATUTS: Record<StatutFichier, { libelle: string; classe: string }> = {
@@ -40,8 +37,8 @@ const nombre = (v: string) => {
 	return Number.isFinite(n) ? n : NaN
 }
 
-// Paramétrage de la Monthly Efficiency : saisies Finance du mois, rubriques de paie, centres et postes Syspro, fichiers
-export function ParametrageEfficience({ open, onOpenChange, annee, mois, onModifie }: Props) {
+// Paramétrage de la Monthly Efficiency (page Paramétrage) : saisies Finance du mois, rubriques de paie, centres et postes Syspro, fichiers
+export function ParametrageEfficience({ annee, mois, onModifie }: Props) {
 	const [p, setP] = useState<Parametrage>()
 	const [erreur, setErreur] = useState<string>()
 	const [occupe, setOccupe] = useState<string>()
@@ -56,8 +53,8 @@ export function ParametrageEfficience({ open, onOpenChange, annee, mois, onModif
 	}, [])
 
 	useEffect(() => {
-		if (open) charger()
-	}, [open, charger])
+		charger()
+	}, [charger])
 
 	// Enregistre puis recharge ; la synthèse de la page est recalculée par SQL
 	const enregistrer = async (cle: string, action: string, corps: unknown, succes: string) => {
@@ -66,7 +63,7 @@ export function ParametrageEfficience({ open, onOpenChange, annee, mois, onModif
 			await postCostPilot(action, corps)
 			toast.success(succes)
 			charger()
-			onModifie()
+			onModifie?.()
 			return true
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Enregistrement impossible")
@@ -77,48 +74,37 @@ export function ParametrageEfficience({ open, onOpenChange, annee, mois, onModif
 	}
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="max-h-[92vh] max-w-5xl overflow-y-auto overflow-x-hidden">
-				<DialogHeader>
-					<DialogTitle className="flex items-center gap-2">
-						<Settings2 className="h-5 w-5 text-primary" />
-						Paramétrage · Monthly Efficiency
-					</DialogTitle>
-					<DialogDescription>
-						Valeurs utilisées par le calcul automatique à l&apos;import du fichier du mois. Une modification recalcule aussitôt les mois concernés.
-					</DialogDescription>
-				</DialogHeader>
-				{erreur && <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{erreur}</p>}
-				{!p && !erreur && (
-					<div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
-						<Loader2 className="h-4 w-4 animate-spin" />
-						Chargement…
-					</div>
-				)}
-				{p && (
-					<Tabs defaultValue="mois">
-						<TabsList className="flex h-auto flex-wrap justify-start">
-							<TabsTrigger value="mois">Saisies du mois</TabsTrigger>
-							<TabsTrigger value="rubriques">Rubriques de paie</TabsTrigger>
-							<TabsTrigger value="centres">Centres et postes Syspro</TabsTrigger>
-							<TabsTrigger value="fichiers">Fichiers importés</TabsTrigger>
-						</TabsList>
-						<TabsContent value="mois">
-							<OngletMois p={p} annee={annee} mois={mois} occupe={occupe} enregistrer={enregistrer} />
-						</TabsContent>
-						<TabsContent value="rubriques">
-							<OngletRubriques p={p} occupe={occupe} enregistrer={enregistrer} />
-						</TabsContent>
-						<TabsContent value="centres">
-							<OngletCentres p={p} occupe={occupe} enregistrer={enregistrer} />
-						</TabsContent>
-						<TabsContent value="fichiers">
-							<OngletFichiers p={p} />
-						</TabsContent>
-					</Tabs>
-				)}
-			</DialogContent>
-		</Dialog>
+		<div className="flex flex-col gap-3">
+			{erreur && <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{erreur}</p>}
+			{!p && !erreur && (
+				<div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+					<Loader2 className="h-4 w-4 animate-spin" />
+					Chargement…
+				</div>
+			)}
+			{p && (
+				<Tabs defaultValue="mois">
+					<TabsList className="flex h-auto flex-wrap justify-start">
+						<TabsTrigger value="mois">Saisies du mois</TabsTrigger>
+						<TabsTrigger value="rubriques">Rubriques de paie</TabsTrigger>
+						<TabsTrigger value="centres">Centres et postes Syspro</TabsTrigger>
+						<TabsTrigger value="fichiers">Fichiers importés</TabsTrigger>
+					</TabsList>
+					<TabsContent value="mois">
+						<OngletMois p={p} annee={annee} mois={mois} occupe={occupe} enregistrer={enregistrer} />
+					</TabsContent>
+					<TabsContent value="rubriques">
+						<OngletRubriques p={p} occupe={occupe} enregistrer={enregistrer} />
+					</TabsContent>
+					<TabsContent value="centres">
+						<OngletCentres p={p} occupe={occupe} enregistrer={enregistrer} />
+					</TabsContent>
+					<TabsContent value="fichiers">
+						<OngletFichiers p={p} />
+					</TabsContent>
+				</Tabs>
+			)}
+		</div>
 	)
 }
 

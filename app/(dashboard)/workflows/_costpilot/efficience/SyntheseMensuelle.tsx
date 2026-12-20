@@ -1,21 +1,17 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { AlertTriangle, BarChart3, FileSpreadsheet, Loader2, RefreshCw, Settings2, ShieldCheck, Upload } from "lucide-react"
-import { toast } from "sonner"
+import Link from "next/link"
+import { AlertTriangle, BarChart3, Loader2, Settings2, ShieldCheck, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import type { EtapeSynchro } from "../types"
 import type { SyntheseMois } from "./types"
-import { ErreurCostPilot, getCostPilot, postCostPilot } from "../api"
-import { fmtDateHeure, fmtDecimal, fmtEuros, nomMois } from "../format"
+import { ErreurCostPilot, getCostPilot } from "../api"
+import { fmtDateHeure, fmtDecimal, nomMois } from "../format"
 import { PeriodBar } from "../PeriodBar"
-import { SOURCES } from "./format"
 import { IndicateursEfficience } from "./IndicateursEfficience"
 import { RapportCentres } from "./RapportCentres"
 import { EvolutionEfficience } from "./EvolutionEfficience"
 import { OrigineEcarts } from "./OrigineEcarts"
-import { ImportEfficienceDialog } from "./ImportEfficienceDialog"
-import { ParametrageEfficience } from "./ParametrageEfficience"
 
 interface Props {
 	annee: number
@@ -24,14 +20,13 @@ interface Props {
 	onglets: React.ReactNode
 }
 
-// Page 1 : Monthly Efficiency Report du mois (fichier RH validé + heures et taux standards Syspro)
+// Page 1 : Monthly Efficiency Report du mois (fichier RH validé + heures et taux standards Syspro).
+// Consultation seule : import, validation, synchronisation et réglages sont dans la page Paramétrage.
 export function SyntheseMensuelle({ annee, mois, choisir, onglets }: Props) {
 	const [donnees, setDonnees] = useState<SyntheseMois>()
 	const [chargement, setChargement] = useState(true)
 	const [erreur, setErreur] = useState<string>()
-	const [synchro, setSynchro] = useState(false)
-	const [import_, setImport] = useState<{ ouvert: boolean; fichier?: number }>({ ouvert: false })
-	const [parametrage, setParametrage] = useState(false)
+	const lienParametrage = `/parametrage?annee=${annee}&mois=${mois}`
 
 	const charger = useCallback(() => {
 		setChargement(true)
@@ -48,21 +43,6 @@ export function SyntheseMensuelle({ annee, mois, choisir, onglets }: Props) {
 		charger()
 	}, [charger])
 
-	const synchroniser = async () => {
-		setSynchro(true)
-		try {
-			const journal = await postCostPilot<EtapeSynchro[]>("Synchroniser")
-			const erreurs = journal.filter((j) => j.Statut === "ERREUR")
-			if (erreurs.length > 0) toast.error(erreurs.map((e) => `${e.Etape} : ${e.Message}`).join("\n"))
-			else toast.success("Syspro synchronisé : heures standards et taux à jour")
-			charger()
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Synchronisation impossible")
-		} finally {
-			setSynchro(false)
-		}
-	}
-
 	const d = donnees?.Annee === annee && donnees?.Mois === mois ? donnees : undefined
 	const s = d?.Synthese ?? undefined
 	const seuilVert = d?.SeuilVert ?? 90
@@ -75,49 +55,30 @@ export function SyntheseMensuelle({ annee, mois, choisir, onglets }: Props) {
 	return (
 		<div className="min-h-screen">
 			<div className="mx-auto flex max-w-[2000px] flex-col gap-3 p-2 sm:p-3">
-				<div className="rounded-lg border bg-card p-3 shadow-sm sm:px-4">
-					<div className="flex flex-wrap items-center gap-3">
-						<div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-							<BarChart3 className="h-[18px] w-[18px]" />
+				{/* En-tête compact sur une ligne : titre, pages, mois ; les chiffres du mois tiennent dans le premier écran */}
+				<div className="rounded-lg border bg-card px-3 py-2 shadow-sm sm:px-4">
+					<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+						<div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+							<BarChart3 className="h-4 w-4" />
 						</div>
 						<div className="min-w-0 flex-1">
 							<h2 className="text-sm font-semibold sm:text-base">Monthly Efficiency Report · {nomMois(annee, mois)}</h2>
-							<p className="text-xs text-muted-foreground">
-								Efficience mensuelle de la main-d&apos;oeuvre directe, opérationnelle (heures) et en valeur (€), par centre de coût
+							<p className="truncate text-xs text-muted-foreground">
+								{chargement ? (
+									<span className="inline-flex items-center gap-1.5">
+										<Loader2 className="h-3 w-3 animate-spin" />
+										Chargement…
+									</span>
+								) : s ? (
+									<>Fichier du mois validé{s.ValidePar ? ` par ${s.ValidePar}` : ""} · efficience de la main-d&apos;oeuvre directe, en heures et en euros</>
+								) : (
+									<>Efficience de la main-d&apos;oeuvre directe, en heures et en euros, par centre de coût</>
+								)}
 							</p>
 						</div>
-						<div className="flex flex-wrap items-center gap-1.5">
-							<Button variant="outline" size="sm" className="h-8 text-xs" onClick={synchroniser} disabled={synchro}>
-								{synchro ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
-								Synchroniser Syspro
-							</Button>
-							<Button size="sm" className="h-8 text-xs" onClick={() => setImport({ ouvert: true })}>
-								<FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
-								Fichier du mois (HR PAID)
-							</Button>
-							<Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setParametrage(true)}>
-								<Settings2 className="mr-1.5 h-3.5 w-3.5" />
-								Paramétrage
-							</Button>
-						</div>
+						{onglets}
+						<PeriodBar annee={annee} mois={mois} onChange={choisir} className="border-0 bg-none p-0 shadow-none" />
 					</div>
-					<div className="mt-2 flex flex-wrap items-center gap-2 border-t pt-2">{onglets}</div>
-					<PeriodBar annee={annee} mois={mois} onChange={choisir} className="mt-2">
-						<span className="ml-auto text-xs text-muted-foreground">
-							{chargement ? (
-								<span className="inline-flex items-center gap-1.5">
-									<Loader2 className="h-3.5 w-3.5 animate-spin" />
-									Chargement…
-								</span>
-							) : s ? (
-								<>
-									Fichier validé {fmtDateHeure(s.ValideLe)}
-									{s.ValidePar ? ` par ${s.ValidePar}` : ""} · taux {fmtDecimal(s.TauxMAD, 4)} MAD/€ ({SOURCES[s.SourceTaux ?? ""] ?? "—"}) · transport{" "}
-									{fmtEuros(s.Transport)}
-								</>
-							) : null}
-						</span>
-					</PeriodBar>
 					{erreur && (
 						<p className="mt-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
 							{erreur}
@@ -130,25 +91,33 @@ export function SyntheseMensuelle({ annee, mois, choisir, onglets }: Props) {
 						<ShieldCheck className="h-4 w-4 shrink-0" />
 						<span className="flex-1">
 							Le fichier « {d.AValider.Fichier} » importé le {fmtDateHeure(d.AValider.ImporteLe)}
-							{d.AValider.ImportePar ? ` par ${d.AValider.ImportePar}` : ""} est calculé et attend la validation
+							{d.AValider.ImportePar ? ` par ${d.AValider.ImportePar}` : ""} est calculé et attend la validation dans la page Paramétrage
 							{s ? " ; la page montre encore le fichier validé avant." : "."}
 						</span>
-						<Button size="sm" className="h-8 text-xs" onClick={() => setImport({ ouvert: true, fichier: d.AValider?.Id })}>
-							Vérifier et valider
+						<Button size="sm" variant="outline" className="h-8 bg-background text-xs" asChild>
+							<Link href={lienParametrage}>
+								<Settings2 className="mr-1.5 h-3.5 w-3.5" />
+								Paramétrage
+							</Link>
 						</Button>
 					</div>
 				)}
 
+				{/* Points relevés : une ligne, le détail se déplie */}
 				{alertes.length > 0 && (
-					<div className="flex flex-col gap-1 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-						<span className="flex items-center gap-1.5 font-semibold">
-							<AlertTriangle className="h-3.5 w-3.5" />
-							Points relevés au calcul
-						</span>
-						{alertes.map((a, i) => (
-							<span key={i}>{a}</span>
-						))}
-					</div>
+					<details className="group rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+						<summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+							<AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+							<span className="font-semibold">Points relevés au calcul ({alertes.length})</span>
+							<span className="min-w-0 flex-1 truncate opacity-80 group-open:hidden">· {alertes[0]}</span>
+							<span className="shrink-0 underline-offset-2 group-open:hidden hover:underline">Voir</span>
+						</summary>
+						<div className="mt-1 flex flex-col gap-1">
+							{alertes.map((a, i) => (
+								<span key={i}>{a}</span>
+							))}
+						</div>
+					</details>
 				)}
 
 				{!chargement && d && !s && (
@@ -156,12 +125,13 @@ export function SyntheseMensuelle({ annee, mois, choisir, onglets }: Props) {
 						<Upload className="h-8 w-8 text-muted-foreground" />
 						<div className="text-sm font-medium">Aucun fichier validé pour {nomMois(annee, mois).toLowerCase()}</div>
 						<p className="max-w-lg text-xs text-muted-foreground">
-							Importez le classeur du mois (feuilles HR PAID et Vérification horaire, sans les colonnes calculées) : CostPilot calcule le coût de chaque
-							employé et la Monthly Efficiency, puis vous validez le mois.
+							Les chiffres du mois s&apos;afficheront ici dès que le fichier du mois aura été importé et validé dans la page Paramétrage.
 						</p>
-						<Button size="sm" onClick={() => setImport({ ouvert: true })}>
-							<FileSpreadsheet className="mr-1.5 h-4 w-4" />
-							Importer le fichier du mois
+						<Button size="sm" variant="outline" asChild>
+							<Link href={lienParametrage}>
+								<Settings2 className="mr-1.5 h-4 w-4" />
+								Aller au paramétrage
+							</Link>
 						</Button>
 					</div>
 				)}
@@ -175,17 +145,6 @@ export function SyntheseMensuelle({ annee, mois, choisir, onglets }: Props) {
 					</>
 				)}
 			</div>
-
-			<ImportEfficienceDialog
-				open={import_.ouvert}
-				onOpenChange={(o) => setImport((x) => ({ ...x, ouvert: o }))}
-				annee={annee}
-				mois={mois}
-				fichierAValider={import_.fichier}
-				onImporte={charger}
-				onValide={charger}
-			/>
-			<ParametrageEfficience open={parametrage} onOpenChange={setParametrage} annee={annee} mois={mois} onModifie={charger} />
 		</div>
 	)
 }

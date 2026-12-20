@@ -12,7 +12,7 @@ import {
 import { MobileSidebar } from "@/components/Sidebar";
 
 // Segments affichés sous un autre nom (les autres restent tels quels)
-const LIBELLES: Record<string, string> = { workflows: "CostPilot" };
+const LIBELLES: Record<string, string> = { workflows: "CostPilot", parametrage: "Paramétrage" };
 
 function BreadCrumbHeader() {
   const pathname = usePathname();

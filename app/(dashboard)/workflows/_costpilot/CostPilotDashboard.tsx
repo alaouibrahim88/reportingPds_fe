@@ -1,11 +1,12 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { ChartBar, FileDown, FileSpreadsheet, Loader2, Printer, RefreshCw, Settings2 } from "lucide-react"
-import { toast } from "sonner"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { ChartBar, FileDown, Loader2, Printer, Settings2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import type { EtapeSynchro, Tableau } from "./types"
-import { ErreurCostPilot, getCostPilot, lienExport, postCostPilot } from "./api"
+import type { Tableau } from "./types"
+import { ErreurCostPilot, getCostPilot, lienExport } from "./api"
 import { nomMois } from "./format"
 import { PeriodBar } from "./PeriodBar"
 import { KpiCards } from "./KpiCards"
@@ -13,19 +14,17 @@ import { CostTrendChart } from "./CostTrendChart"
 import { ZonesPanel } from "./ZonesPanel"
 import { ZonesTable } from "./ZonesTable"
 import { SourcesStrip } from "./SourcesStrip"
-import { PaieDialog } from "./PaieDialog"
-import { ParametresDialog } from "./ParametresDialog"
 import { useMoisCostPilot } from "./useMoisCostPilot"
 
-// CostPilot : efficience opérationnelle et financière de la main-d'oeuvre directe, du mois et sur 12 mois
+// CostPilot : efficience opérationnelle et financière de la main-d'oeuvre directe, du mois et sur 12 mois.
+// Consultation seule : synchronisation, fichier RH et paramètres sont dans la page Paramétrage.
 export function CostPilotDashboard({ onglets }: { onglets?: React.ReactNode } = {}) {
 	const { annee, mois, choisir } = useMoisCostPilot()
+	const router = useRouter()
 	const [tableau, setTableau] = useState<Tableau>()
 	const [chargement, setChargement] = useState(true)
 	const [erreur, setErreur] = useState<string>()
-	const [synchro, setSynchro] = useState(false)
-	const [paieOuverte, setPaieOuverte] = useState(false)
-	const [parametresOuverts, setParametresOuverts] = useState(false)
+	const lienParametrage = `/parametrage?annee=${annee}&mois=${mois}`
 
 	const charger = useCallback(() => {
 		setChargement(true)
@@ -41,21 +40,6 @@ export function CostPilotDashboard({ onglets }: { onglets?: React.ReactNode } = 
 	useEffect(() => {
 		charger()
 	}, [charger])
-
-	const synchroniser = async () => {
-		setSynchro(true)
-		try {
-			const journal = await postCostPilot<EtapeSynchro[]>("Synchroniser")
-			const erreurs = journal.filter((j) => j.Statut === "ERREUR")
-			if (erreurs.length > 0) toast.error(erreurs.map((e) => `${e.Etape} : ${e.Message}`).join("\n"))
-			else toast.success("Syspro et heures synchronisés ; les trois derniers mois sont recalculés")
-			charger()
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Synchronisation impossible")
-		} finally {
-			setSynchro(false)
-		}
-	}
 
 	const t = tableau?.Annee === annee && tableau?.Mois === mois ? tableau : undefined
 	const sansPaie = t ? !t.Sources?.PaieMois : false
@@ -76,14 +60,6 @@ export function CostPilotDashboard({ onglets }: { onglets?: React.ReactNode } = 
 								</p>
 							</div>
 							<div className="flex flex-wrap items-center gap-1.5">
-								<Button variant="outline" size="sm" className="h-8 text-xs" onClick={synchroniser} disabled={synchro}>
-									{synchro ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
-									Synchroniser Syspro
-								</Button>
-								<Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setPaieOuverte(true)}>
-									<FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
-									Fichier RH
-								</Button>
 								<Button variant="outline" size="sm" className="h-8 text-xs" asChild>
 									<a href={lienExport(annee, mois)}>
 										<FileDown className="mr-1.5 h-3.5 w-3.5" />
@@ -96,8 +72,11 @@ export function CostPilotDashboard({ onglets }: { onglets?: React.ReactNode } = 
 										PDF
 									</a>
 								</Button>
-								<Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setParametresOuverts(true)} aria-label="Paramètres">
-									<Settings2 className="h-3.5 w-3.5" />
+								<Button variant="outline" size="sm" className="h-8 text-xs" asChild>
+									<Link href={lienParametrage}>
+										<Settings2 className="mr-1.5 h-3.5 w-3.5" />
+										Paramétrage
+									</Link>
 								</Button>
 							</div>
 						</div>
@@ -129,7 +108,7 @@ export function CostPilotDashboard({ onglets }: { onglets?: React.ReactNode } = 
 							<KpiCards valeurs={t?.Usine} seuilVert={t?.SeuilVert} seuilOrange={t?.SeuilOrange} sansPaie={sansPaie} />
 						</div>
 						<div className="mt-3">
-							<SourcesStrip sources={t?.Sources} annee={annee} mois={mois} onOuvrirPaie={() => setPaieOuverte(true)} />
+							<SourcesStrip sources={t?.Sources} annee={annee} mois={mois} onOuvrirPaie={() => router.push(lienParametrage)} />
 						</div>
 						<div className="mt-3">
 							<CostTrendChart data={t?.Tendance ?? []} seuilVert={t?.SeuilVert} seuilOrange={t?.SeuilOrange} annee={annee} mois={mois} />
@@ -151,8 +130,6 @@ export function CostPilotDashboard({ onglets }: { onglets?: React.ReactNode } = 
 				</div>
 			</div>
 
-			<PaieDialog open={paieOuverte} onOpenChange={setPaieOuverte} annee={annee} mois={mois} onImporte={charger} />
-			<ParametresDialog open={parametresOuverts} onOpenChange={setParametresOuverts} onModifie={charger} />
 		</div>
 	)
 }

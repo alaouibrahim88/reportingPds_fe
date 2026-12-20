@@ -74,7 +74,7 @@ export function SourcesStrip({ sources: s, annee, mois, onOuvrirPaie }: SourcesS
 				valeur={paieValeur}
 				alerte={!paieDuMois}
 				onClick={onOuvrirPaie}
-				aide="Importer le fichier RH ou voir l'historique"
+				aide="Importer le fichier RH dans la page Paramétrage"
 			/>
 			<Puce
 				icone={Coins}

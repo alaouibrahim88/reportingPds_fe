@@ -5,7 +5,6 @@ import {
   PackageOpen,
   Layers2Icon,
   MenuIcon,
-  ShieldCheckIcon,
   ShieldXIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -13,6 +12,7 @@ import {
   TrendingUpIcon,
   GlobeIcon,
   UploadIcon,
+  SlidersHorizontalIcon,
 } from "lucide-react";
 import React, { useState } from "react";
 import Logo from "@/components/Logo";
@@ -50,9 +50,9 @@ const routes = [
     icon: UploadIcon,
   },
   {
-    href: "scrap-setting",
+    href: "parametrage",
     label: "Paramétrage",
-    icon: ShieldCheckIcon,
+    icon: SlidersHorizontalIcon,
   },
   {
     href: "billing",
