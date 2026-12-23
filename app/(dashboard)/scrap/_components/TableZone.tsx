@@ -31,6 +31,7 @@ import { exportToExcel } from "@/utils/excel";
 import { zoneBarChartColors } from "@/constants/zoneBarChartColors";
 import { Filters } from "@/actions/scrap/dashboard";
 import { MONTHS_FR, TableFilter } from "./TableFilter";
+import { formatQuantity, parseScrapMetric, type ScrapMetric } from "../_utils/scrapUnits";
 
 export interface YearlyZoneDataType {
   zone: string;
@@ -46,11 +47,6 @@ export interface TableZoneProps {
   data: YearlyZoneDataType[] | undefined;
   filters: Filters;
   onFilterChange: (type: string, value: string) => void;
-}
-
-interface ScrapMetric {
-  pcs: number;
-  euro: number;
 }
 
 interface ZoneRow {
@@ -72,20 +68,13 @@ const SERIE_COLOR = "#14B8A6";
 
 const euroFormatter = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 const formatEuro = (value: number) => `${euroFormatter.format(Number.isFinite(value) ? value : 0)} €`;
-const formatPcs = (value: number) => `${euroFormatter.format(Number.isFinite(value) ? value : 0)} pcs`;
+const addMetrics = (a: ScrapMetric, b: ScrapMetric): ScrapMetric => ({ pcs: a.pcs + b.pcs, euro: a.euro + b.euro, kg: a.kg + b.kg });
 const percent = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : 0);
 
 function parseNumberValue(value: number | string): number {
   if (typeof value === "number") return Number.isFinite(value) ? value : 0;
   const parsed = Number(value.replace(/\s/g, "").replace(",", ".").replace(/[^\d.-]/g, ""));
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-// "858 Pcs - 1 611 €" → { pcs: 858, euro: 1611 }
-function parseScrapMetric(value: number | string): ScrapMetric {
-  if (typeof value === "number") return { pcs: Number.isFinite(value) ? value : 0, euro: 0 };
-  const numbers = value.match(/-?\d[\d\s.,]*/g)?.map(parseNumberValue) ?? [];
-  return { pcs: numbers[0] ?? 0, euro: numbers[1] ?? 0 };
 }
 
 function toZoneRow(item: YearlyZoneDataType): ZoneRow {
@@ -106,11 +95,11 @@ function sumRows(rows: ZoneRow[]) {
     (totals, row) => ({
       projet: totals.projet + row.projet,
       serie: totals.serie + row.serie,
-      process: { pcs: totals.process.pcs + row.process.pcs, euro: totals.process.euro + row.process.euro },
-      matiere: { pcs: totals.matiere.pcs + row.matiere.pcs, euro: totals.matiere.euro + row.matiere.euro },
+      process: addMetrics(totals.process, row.process),
+      matiere: addMetrics(totals.matiere, row.matiere),
       total: totals.total + row.total,
     }),
-    { projet: 0, serie: 0, process: { pcs: 0, euro: 0 }, matiere: { pcs: 0, euro: 0 }, total: 0 }
+    { projet: 0, serie: 0, process: { pcs: 0, euro: 0, kg: 0 }, matiere: { pcs: 0, euro: 0, kg: 0 }, total: 0 }
   );
 }
 
@@ -189,8 +178,10 @@ export default function TableZone({ data, filters, onFilterChange }: TableZonePr
         "Projet (€)": Math.round(row.projet),
         "Série (€)": Math.round(row.serie),
         "Process (pcs)": row.process.pcs,
+        "Process (kg)": row.process.kg,
         "Process (€)": row.process.euro,
         "Matière (pcs)": row.matiere.pcs,
+        "Matière (kg)": row.matiere.kg,
         "Matière (€)": row.matiere.euro,
         "Total (€)": row.total,
       })),
@@ -239,7 +230,7 @@ export default function TableZone({ data, filters, onFilterChange }: TableZonePr
         <KpiCard
           label="Total scrap"
           value={formatEuro(totals.total)}
-          detail={`${formatPcs(totals.process.pcs + totals.matiere.pcs)} · ${visibleRows.length} zone${visibleRows.length > 1 ? "s" : ""}`}
+          detail={`${formatQuantity(addMetrics(totals.process, totals.matiere))} · ${visibleRows.length} zone${visibleRows.length > 1 ? "s" : ""}`}
           icon={Sigma}
           highlight
           loading={isLoading}
@@ -247,7 +238,7 @@ export default function TableZone({ data, filters, onFilterChange }: TableZonePr
         <KpiCard
           label="Process"
           value={formatEuro(totals.process.euro)}
-          detail={`${formatPcs(totals.process.pcs)} · ${percent(totals.process.euro, totals.total).toFixed(0)} % du total`}
+          detail={`${formatQuantity(totals.process)} · ${percent(totals.process.euro, totals.total).toFixed(0)} % du total`}
           icon={Wrench}
           bar={[{ value: percent(totals.process.euro, totals.total), color: PROCESS_COLOR }]}
           loading={isLoading}
@@ -255,7 +246,7 @@ export default function TableZone({ data, filters, onFilterChange }: TableZonePr
         <KpiCard
           label="Matière"
           value={formatEuro(totals.matiere.euro)}
-          detail={`${formatPcs(totals.matiere.pcs)} · ${percent(totals.matiere.euro, totals.total).toFixed(0)} % du total`}
+          detail={`${formatQuantity(totals.matiere)} · ${percent(totals.matiere.euro, totals.total).toFixed(0)} % du total`}
           icon={Boxes}
           bar={[{ value: percent(totals.matiere.euro, totals.total), color: MATIERE_COLOR }]}
           loading={isLoading}
@@ -477,7 +468,7 @@ function MetricCell({ metric, bold }: { metric: ScrapMetric; bold?: boolean }) {
   return (
     <TableCell className="py-2.5 text-right">
       <div className={cn("text-xs tabular-nums", bold ? "font-semibold" : "font-medium")}>{formatEuro(metric.euro)}</div>
-      <div className="text-[11px] tabular-nums text-muted-foreground">{formatPcs(metric.pcs)}</div>
+      <div className="text-[11px] tabular-nums text-muted-foreground">{formatQuantity(metric)}</div>
     </TableCell>
   );
 }

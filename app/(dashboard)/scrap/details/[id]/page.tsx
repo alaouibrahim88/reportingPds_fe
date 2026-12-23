@@ -11,6 +11,7 @@ import DetailsHeader from "./_components/DetailsHeader";
 import OperatorDetailsTable from "./_components/OperatorDetailsTable";
 import { Cell, Zone } from "@/types";
 import { GetZoneDetails } from "@/actions/scrap/details";
+import { KG_ZONE, zoneMode, type ScrapMode } from "@/app/(dashboard)/scrap/_utils/scrapUnits";
 
 export default function DetailsPage({ params }: { params: { id: string } }) {
   const [selectedCell, setSelectedCell] = useState("");
@@ -23,6 +24,8 @@ export default function DetailsPage({ params }: { params: { id: string } }) {
   const [selectedZone, setSelectedZone] = useState("");
   const [allCells, setAllCells] = useState<Cell[]>([]);
   const [operatorData, setOperatorData] = useState<any[]>([]);
+  // KNITTING articles in KG in Syspro
+  const [kgArticles, setKgArticles] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [weekNumbers, setWeekNumbers] = useState<number[]>([]);
   const [monthData, setMonthData] = useState<{ [key: string]: string[] }>({});
@@ -33,17 +36,39 @@ export default function DetailsPage({ params }: { params: { id: string } }) {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+
     const fetchZoneTableData = async () => {
       try {
-        const data = await GetZoneDetails(selectedYear, viewMode, selectedMonth);
-        setZoneTableData(data);
+        const kgZoneMode = zoneMode(viewMode, KG_ZONE);
+        const [data, kgZoneData] = await Promise.all([
+          GetZoneDetails(selectedYear, viewMode, selectedMonth),
+          kgZoneMode === viewMode ? null : GetZoneDetails(selectedYear, kgZoneMode, selectedMonth),
+        ]);
+        if (cancelled) return;
+        // Each zone keeps the mode of its values, so a unit is never shown on the previous numbers
+        setZoneTableData({
+          ...data,
+          zonesType: data.zonesType.map((zone) =>
+            zone.zone === KG_ZONE
+              ? { ...(kgZoneData?.zonesType.find((item) => item.zone === KG_ZONE) ?? zone), mode: kgZoneMode }
+              : { ...zone, mode: viewMode }
+          ),
+        });
       } catch (error) {
         console.error("Error fetching zone table data:", error);
       }
     };
 
     fetchZoneTableData();
+
+    return () => {
+      cancelled = true;
+    };
   }, [selectedYear, viewMode, selectedMonth]);
+
+  const isKgZone = selectedZone === KG_ZONE;
+  const articleMode = zoneMode(viewMode, selectedZone);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,9 +105,12 @@ export default function DetailsPage({ params }: { params: { id: string } }) {
   }, [selectedZone]);
 
   useEffect(() => {
+    let cancelled = false;
+
     const fetchOperatorData = async () => {
       if (!selectedCell) {
         setOperatorData([]);
+        setKgArticles([]);
         setWeekNumbers([]);
         setMonthData({});
         setIsLoading(false);
@@ -91,16 +119,17 @@ export default function DetailsPage({ params }: { params: { id: string } }) {
 
       setIsLoading(true);
       try {
-        const data = await getOperators(
-          selectedYear,
-          parseInt(selectedMonth),
-          selectedCell,
-          viewMode
-        );
-
-        const articles: any[] = Array.isArray(data?.getDataStockCodeCell)
-          ? data.getDataStockCodeCell
-          : [];
+        const load = async (mode: ScrapMode): Promise<any[]> => {
+          const data = await getOperators(selectedYear, parseInt(selectedMonth), selectedCell, mode);
+          return Array.isArray(data?.getDataStockCodeCell) ? data.getDataStockCodeCell : [];
+        };
+        // KNITTING: the kg list tells which costs are per kg
+        const [articles, inKg] = await Promise.all([
+          load(articleMode),
+          isKgZone && articleMode !== "kg" ? load("kg") : null,
+        ]);
+        if (cancelled) return;
+        setKgArticles((inKg ?? (articleMode === "kg" ? articles : [])).map((article) => article.stockCode));
 
         // Weeks and months of every article (not only the first one), in the order received;
         // a cell without data clears the previous cell's rows
@@ -122,12 +151,16 @@ export default function DetailsPage({ params }: { params: { id: string } }) {
       } catch (error) {
         console.error("Error fetching operator data:", error);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
     fetchOperatorData();
-  }, [selectedYear, selectedMonth, selectedCell, viewMode]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedYear, selectedMonth, selectedCell, articleMode, isKgZone]);
 
   // Find the zone data based on the ID
   const zoneDetail = workflowData.zoneData
@@ -188,7 +221,8 @@ export default function DetailsPage({ params }: { params: { id: string } }) {
         {/* Operator Details Table */}
         <OperatorDetailsTable
           key={selectedYear}
-          viewMode={viewMode}
+          mode={articleMode}
+          kgArticles={kgArticles}
           allZones={allZones}
           allCells={allCells}
           selectedZone={selectedZone}

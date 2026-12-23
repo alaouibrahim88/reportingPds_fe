@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import { Loader2, Minus, Plus, SearchX, Users2 } from "lucide-react";
 import { getZoneDetails, getDetailsPerZone, fetchCellByZone } from "@/actions/scrap";
 import ZoneFilterBar from "./_components/ZoneFilterBar";
+import { withUnit, zoneMode, type ScrapMode } from "@/app/(dashboard)/scrap/_utils/scrapUnits";
 import { z } from "zod";
 import { FaFileExcel } from "react-icons/fa";
 import { GetZoneDetails, getZoneSubDetails } from "@/actions/scrap/details";
@@ -53,6 +54,8 @@ type ZoneData = {
   // Process / Matière / Machine / Démarrage, laid out like totals
   typeTotals: ScrapTypeTotals;
   weeksPerMonth: Record<string, number[]>;
+  // What its values are: euros, pieces or kg (KNITTING)
+  mode: ScrapMode;
 };
 
 // Type for the API response
@@ -67,6 +70,8 @@ type ApiZoneDetail = {
 
 type ApiZoneType = {
   zone: string;
+  // Added by the page, not by the API
+  mode?: ScrapMode;
   details: ApiZoneDetail[];
 };
 
@@ -293,7 +298,7 @@ const CollapsibleZoneTable = ({
       loadingZoneDetails.current.add(requestKey);
 
       try {
-        const detailsResponse = await getZoneSubDetails(year, viewMode, month, zone);
+        const detailsResponse = await getZoneSubDetails(year, zoneMode(viewMode, zone), month, zone);
 
         if (detailsResponse && periodRef.current === period) {
           const processedDetails = processDetailedData(Object.values(detailsResponse));
@@ -420,9 +425,7 @@ const CollapsibleZoneTable = ({
     setVisibleTypes((prev) => ({ ...prev, [zone]: !prev[zone] }));
   };
 
-  const formatValue = (value: number) => {
-    return viewMode === "price" ? `${value} €` : value;
-  };
+  const formatValue = (value: number, zone: ZoneData) => withUnit(value, zone.mode);
 
   const headerWeeksPerMonth = zonesData.length > 0 ? zonesData[0].weeksPerMonth : {};
   const totalColumns =
@@ -510,23 +513,16 @@ const CollapsibleZoneTable = ({
   };
 
   // Component for a data cell
-  const DataCell = ({ value }: { value: number }) => (
-    <td className="border p-1 text-center text-xs text-muted-foreground">
-      {formatValue(value)}
+  const DataCell = ({ value, zone }: { value: number; zone: ZoneData }) => (
+    <td className="whitespace-nowrap border p-1 text-center text-xs text-muted-foreground">
+      {formatValue(value, zone)}
     </td>
   );
 
   // Component for a total cell (with yellow background)
-  const TotalCell = ({ value }: { value: number }) => (
-    <td className="border p-1 text-center text-xs text-muted-foreground bg-yellow-50">
-      {formatValue(value)}
-    </td>
-  );
-
-  // Component for a row total cell (with blue background)
-  const RowTotalCell = ({ value }: { value: number }) => (
-    <td className="border p-1 text-center text-xs text-muted-foreground font-medium bg-blue-100">
-      {formatValue(value)}
+  const TotalCell = ({ value, zone }: { value: number; zone: ZoneData }) => (
+    <td className="whitespace-nowrap border p-1 text-center text-xs text-muted-foreground bg-yellow-50">
+      {formatValue(value, zone)}
     </td>
   );
 
@@ -552,11 +548,11 @@ const CollapsibleZoneTable = ({
                       key={`${zone.key}-${scrapType}-${month}-${i}`}
                       className="border p-1 text-center text-xs text-muted-foreground"
                     >
-                      {formatValue(values[i] || 0)}
+                      {formatValue(values[i] || 0, zone)}
                     </td>
                   ))}
                   <td className="border p-1 text-center text-xs font-medium text-blue-900/80 bg-blue-50 dark:text-blue-200 dark:bg-blue-950/30">
-                    {formatValue(values[monthWeeks.length] || 0)}
+                    {formatValue(values[monthWeeks.length] || 0, zone)}
                   </td>
                 </React.Fragment>
               );
@@ -617,11 +613,12 @@ const CollapsibleZoneTable = ({
                 return (
                   <DataCell
                     key={`${zone.key}-${month}-wk${weekNum}`}
+                    zone={zone}
                     value={weekData?.value || 0}
                   />
                 );
               })}
-              <TotalCell value={monthData?.total || 0} />
+              <TotalCell zone={zone} value={monthData?.total || 0} />
             </React.Fragment>
           );
         })}
@@ -656,11 +653,12 @@ const CollapsibleZoneTable = ({
                   return (
                     <DataCell
                       key={`summary-${month}-wk${weekNum}`}
-                      value={weekData?.value || 0}
+                      zone={zone}
+                    value={weekData?.value || 0}
                     />
                   );
                 })}
-                <TotalCell value={monthData?.total || 0} />
+                <TotalCell zone={zone} value={monthData?.total || 0} />
               </React.Fragment>
             );
           })}
@@ -690,14 +688,14 @@ const CollapsibleZoneTable = ({
                     key={`summary-total-${month}-${index}`}
                     className="border p-1 text-center text-xs font-bold text-blue-900"
                   >
-                    {formatValue(totalValues[index] || 0)}
+                    {formatValue(totalValues[index] || 0, zone)}
                   </td>
                 ))}
                 <td
                   key={`summary-total-${month}-total`}
                   className="border p-1 text-center text-xs font-bold text-blue-900 bg-blue-200"
                 >
-                  {formatValue(correctMonthTotal)}
+                  {formatValue(correctMonthTotal, zone)}
                 </td>
               </React.Fragment>
             );
@@ -782,10 +780,11 @@ const CollapsibleZoneTable = ({
                     {monthWeeks.map((weekNum) => (
                       <DataCell
                         key={`${zone.key}-${cellName}-${month}-wk${weekNum}`}
+                        zone={zone}
                         value={monthData.weeks[weekNum] || 0}
                       />
                     ))}
-                    <TotalCell value={monthData.total || 0} />
+                    <TotalCell zone={zone} value={monthData.total || 0} />
                   </React.Fragment>
                 );
               })}
@@ -821,14 +820,14 @@ const CollapsibleZoneTable = ({
                     key={`${zone.key}-total-${month}-${index}`}
                     className="border p-1 text-center text-xs font-bold text-blue-900"
                   >
-                    {formatValue(totalValues[index] || 0)}
+                    {formatValue(totalValues[index] || 0, zone)}
                   </td>
                 ))}
                 <td
                   key={`${zone.key}-total-${month}-total`}
                   className="border p-1 text-center text-xs font-bold text-blue-900 bg-blue-200"
                 >
-                  {formatValue(correctMonthTotal)}
+                  {formatValue(correctMonthTotal, zone)}
                 </td>
               </React.Fragment>
             );
@@ -1107,6 +1106,7 @@ const transformApiDataToZonesData = (apiData: ApiResponse): ZoneData[] => {
       totals,
       typeTotals,
       weeksPerMonth,
+      mode: zoneType.mode ?? "price",
     };
   });
 };

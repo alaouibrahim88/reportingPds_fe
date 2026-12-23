@@ -23,6 +23,7 @@ import { exportToExcel } from "@/utils/excel";
 import { zoneBarChartColors } from "@/constants/zoneBarChartColors";
 import { cn } from "@/lib/utils";
 import { Cell, Zone } from "@/types";
+import { KG_ZONE, modeLabel, type ScrapMode } from "@/app/(dashboard)/scrap/_utils/scrapUnits";
 
 interface OperatorDetailsTableProps {
   selectedZone: string;
@@ -35,7 +36,10 @@ interface OperatorDetailsTableProps {
   operatorData: any[];
   monthData: { [key: string]: string[] };
   weekNumbers: Number[];
-  viewMode: "price" | "Qty";
+  // Euros, pieces, or kg (KNITTING in QTY)
+  mode: ScrapMode;
+  // KNITTING articles in KG in Syspro: their unit cost is per kg
+  kgArticles: string[];
 }
 
 type Article = {
@@ -86,13 +90,17 @@ export default function OperatorDetailsTable({
   isLoading,
   operatorData,
   monthData,
-  viewMode,
+  mode,
+  kgArticles,
 }: OperatorDetailsTableProps) {
   const [search, setSearch] = useState("");
-  const inEuros = viewMode === "price";
+  const inEuros = mode === "price";
+  const isKgZone = selectedZone === KG_ZONE;
+  const costUnit = (stockCode: string) => (!isKgZone ? "€" : kgArticles.includes(stockCode) ? "€/kg" : "€/pc");
 
   const format = (value: number) => {
-    if (!inEuros) return Math.round(value).toLocaleString("fr-FR");
+    if (mode === "Qty") return Math.round(value).toLocaleString("fr-FR");
+    if (mode === "kg") return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} kg`;
     return `${value.toLocaleString("fr-FR", { maximumFractionDigits: Math.abs(value) >= 100 ? 0 : 2 })} €`;
   };
 
@@ -130,11 +138,11 @@ export default function OperatorDetailsTable({
   const query = normalizeText(search);
   const rows = articles.filter((article) => query === "" || normalizeText(article.stockCode).includes(query));
 
-  // Machine / Démarrage pieces are in the weeks but not in Process / Matière. In Price the
-  // API rounds each week and each column to the cent, so a few cents of difference are rounding
+  // Machine / Démarrage pieces are in the weeks but not in Process / Matière. In Price and kg the
+  // API rounds each week and each column to 2 decimals, so a few cents of difference are rounding
   const others = (article: Article) => {
     const difference = article.total - article.process - article.matiere;
-    return Math.abs(difference) < (inEuros ? 0.1 : 0.5) ? 0 : difference;
+    return Math.abs(difference) < (mode === "Qty" ? 0.5 : 0.1) ? 0 : difference;
   };
   const showOthers = rows.some((article) => others(article) !== 0);
 
@@ -148,6 +156,7 @@ export default function OperatorDetailsTable({
         const row: Record<string, string | number> = {
           "Code article": article.stockCode,
           "Coût unitaire (€)": article.unitCost ?? "",
+          ...(isKgZone ? { "Unité Syspro": kgArticles.includes(article.stockCode) ? "kg" : "pièce" } : {}),
           Process: article.process,
           Matière: article.matiere,
           ...(showOthers ? { "Machine + Démarrage": others(article) } : {}),
@@ -159,7 +168,7 @@ export default function OperatorDetailsTable({
         });
         return row;
       }),
-      `codeArticle_${selectedCell || "cellule"}_${inEuros ? "price" : "qty"}.xlsx`
+      `codeArticle_${selectedCell || "cellule"}_${mode.toLowerCase()}.xlsx`
     );
   };
 
@@ -177,7 +186,7 @@ export default function OperatorDetailsTable({
             <h3 className="text-sm font-semibold">Détail par code article</h3>
             <p className="text-xs text-muted-foreground">
               {selectedCell
-                ? `${selectedZone} · ${selectedCell} · 3 derniers mois · ${inEuros ? "coût (€)" : "quantité (pcs)"}`
+                ? `${selectedZone} · ${selectedCell} · 3 derniers mois · ${modeLabel(mode)}`
                 : "Choisissez une zone puis une cellule"}
             </p>
           </div>
@@ -353,7 +362,7 @@ export default function OperatorDetailsTable({
                     <TableCell className="py-2 text-right tabular-nums text-muted-foreground">
                       {article.unitCost === null
                         ? "—"
-                        : `${article.unitCost.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} €`}
+                        : `${article.unitCost.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} ${costUnit(article.stockCode)}`}
                     </TableCell>
                     <TableCell className="py-2 text-right tabular-nums">{format(article.process)}</TableCell>
                     <TableCell className="py-2 text-right tabular-nums">{format(article.matiere)}</TableCell>

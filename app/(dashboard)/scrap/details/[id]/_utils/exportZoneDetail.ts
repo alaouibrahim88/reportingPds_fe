@@ -1,5 +1,6 @@
 import XLSX from "xlsx-js-style";
 import { saveAs } from "file-saver";
+import { withUnit, type ScrapMode } from "@/app/(dashboard)/scrap/_utils/scrapUnits";
 
 // ─── Local types (mirrors ZoneData shape in CollapsibleZoneTable) ─────────────
 type WeekItem  = { weekNum?: number; value: number };
@@ -29,6 +30,7 @@ type ZoneItem  = {
   cells: CellItem[];
   totals: number[][];  // [monthIndex][weekIndex..., monthTotal]
   typeTotals?: ScrapTypeTotals;
+  mode?: ScrapMode;       // unit of its values (kg for KNITTING in QTY), else the page's
   isSelection?: boolean;  // narrowed to some cells: totals cover only those cells
 };
 
@@ -163,8 +165,6 @@ export function exportZoneDetailToExcel(
     options?.months && options.months.length > 0
       ? options.months
       : zonesData[0]?.cells[0]?.months.map((m) => m.name) || Object.keys(wpm);
-  const fmt    = (v: number): string | number =>
-    viewMode === "price" ? `${v} €` : v;
 
   // ── Column index map ───────────────────────────────────────────────────────
   // Col 0: zone label | Col 1: type label | then weeks + totals per month
@@ -230,6 +230,7 @@ export function exportZoneDetailToExcel(
   };
 
   for (const zone of zonesData) {
+    const fmt = (v: number): string | number => withUnit(v, zone.mode ?? viewMode);
     const weeksPerMonth = zone.weeksPerMonth || {};
     const isExpanded = !!expandedZones[zone.key];
     const zoneDetails = detailedData[zone.key];

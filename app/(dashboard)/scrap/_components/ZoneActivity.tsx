@@ -5,6 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { zoneBarChartColors } from "@/constants/zoneBarChartColors";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { formatQuantity, parseScrapMetric } from "../_utils/scrapUnits";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, Zap } from "lucide-react";
 
 const shortDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -37,6 +38,13 @@ function weekRange(year: number, firstWeek: number, lastWeek = firstWeek): strin
   sunday.setUTCDate(sunday.getUTCDate() + 6);
   return `${shortDate.format(monday)} – ${shortDate.format(sunday)} ${sunday.getUTCFullYear()}`;
 }
+
+// Texts with kg (KNITTING): "3 pcs · 35 kg - 120 €"; the others are shown as received
+const withKg = (text: any) => {
+  const metric = parseScrapMetric(text);
+  return metric.kg > 0 ? `${formatQuantity(metric)} - ${metric.euro.toLocaleString("fr-FR")} €` : text;
+};
+const hasKg = (text: any) => parseScrapMetric(text).kg > 0;
 
 interface ZoneActivityProps {
   // Selected weeks, in order (one by default)
@@ -135,7 +143,7 @@ export function ZoneActivity({
     ?.slice(1)
     .map((item: weekData) => ({
       name: item.libelle,
-      count: item.qteParZone,
+      count: withKg(item.qteParZone),
       color: zoneBarChartColors[item.libelle]
     }));
 
@@ -305,15 +313,15 @@ export function ZoneActivity({
         <div className="bg-muted p-2 rounded-lg">
           <div className="text-xs text-muted-foreground">Total Process</div>
           <div className="text-sm font-medium text-foreground">
-            {metrics?.totalProcess} 
-            <span className="text-xs text-muted-foreground ml-1"> (Pcs)</span>
+            {withKg(metrics?.totalProcess)} 
+            {!hasKg(metrics?.totalProcess) && <span className="text-xs text-muted-foreground ml-1"> (Pcs)</span>}
           </div>
         </div>
         <div className="bg-muted p-2 rounded-lg">
           <div className="text-xs text-muted-foreground"> Total Matière</div>
           <div className="text-sm font-medium text-foreground">
-            {metrics?.totalMatiere} 
-            <span className="text-xs text-muted-foreground ml-1"> (Pcs)</span>
+            {withKg(metrics?.totalMatiere)} 
+            {!hasKg(metrics?.totalMatiere) && <span className="text-xs text-muted-foreground ml-1"> (Pcs)</span>}
           </div>
         </div>
       </div>
@@ -350,7 +358,7 @@ export function ZoneActivity({
          
             key={zone.name}
           
-            className="flex items-center justify-between p-1.5 sm:p-2 bg-muted/50 rounded-lg" >
+            className="flex items-center justify-between gap-3 p-1.5 sm:p-2 bg-muted/50 rounded-lg" >
 
             <div className="flex items-center gap-1.5 sm:gap-2">
           
@@ -385,7 +393,7 @@ export function ZoneActivity({
               </div>
             </div>
             <span
-              className={`text-xs sm:text-sm font-bold ${
+              className={`text-right text-xs sm:text-sm font-bold ${
                 zone.count > 50
                   ? "text-red-500"
                   : zone.count > 25
