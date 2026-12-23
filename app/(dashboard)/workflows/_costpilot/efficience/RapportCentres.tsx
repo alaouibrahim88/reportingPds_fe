@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Minus, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { GroupeEfficience, LigneEfficience } from "./types"
+import { tonOptiprod } from "./efficienceOptiprod"
 import { TON_PASTILLE, VIDE, fmtEcart, fmtEcartPct, fmtEuros, fmtHeures, fmtPct, fmtTaux, tonEcart, tonEfficience } from "../format"
 import { basePH, enPct, pctEcart, zoneDuCentre } from "./format"
 
@@ -20,15 +21,15 @@ interface Props {
 const COLONNES = ["18%", "9%", "8%", "7%", "10%", "9%", "7%", "8%", "8%", "10%", "6%"]
 const ENTETES: [string, string][] = [
 	["Centre de coût", "+ pour détailler"],
-	["Heures payées", "PH = HN + HS"],
-	["Heures std", "WH · Syspro"],
-	["Eff. opé.", "WH ÷ PH"],
-	["Coût réel", "paie + intérim"],
-	["Coût std MO", "WH × taux std"],
-	["Eff. fin.", "std ÷ réel"],
-	["Écart taux", "paie − PH × taux"],
-	["Écart temps", "(PH − WH) × taux"],
-	["Écart total", "paie − WH × taux"],
+	["Heures payées", ""],
+	["Heures std", ""],
+	["Eff. opé.", ""],
+	["Coût réel", ""],
+	["Coût std MO", ""],
+	["Eff. fin.", ""],
+	["Écart taux", ""],
+	["Écart temps", ""],
+	["Écart total", ""],
 	["", ""],
 ]
 
@@ -42,10 +43,11 @@ function Colonnes() {
 	)
 }
 
-function Eff({ v, seuilVert, seuilOrange }: { v?: number | null; seuilVert: number; seuilOrange: number }) {
+function Eff({ v, seuilVert, seuilOrange, signe }: { v?: number | null; seuilVert: number; seuilOrange: number; signe?: string | null }) {
 	const p = enPct(v)
 	if (p === undefined) return <span className="text-[11px] text-muted-foreground">{VIDE}</span>
-	return <span className={cn("inline-flex rounded-md px-1.5 py-0.5 text-xs font-semibold ring-1 ring-inset", TON_PASTILLE[tonEfficience(p, seuilVert, seuilOrange)])}>{fmtPct(p)}</span>
+	const ton = tonOptiprod(signe) ?? tonEfficience(p, seuilVert, seuilOrange)
+	return <span className={cn("inline-flex rounded-md px-1.5 py-0.5 text-xs font-semibold ring-1 ring-inset", TON_PASTILLE[ton])}>{fmtPct(p)}</span>
 }
 
 function Ecart({ v, base }: { v?: number | null; base?: number }) {
@@ -65,7 +67,12 @@ function Cellules({ l, seuilVert, seuilOrange }: { l: LigneEfficience; seuilVert
 			<td>{fmtHeures(l.PH)}</td>
 			<td>{fmtHeures(l.WH)}</td>
 			<td>
-				<Eff v={l.Efficience} seuilVert={seuilVert} seuilOrange={seuilOrange} />
+				{l.SourceEfficience === "EN_COURS" ? (
+					<span className="whitespace-nowrap text-[11px] font-medium text-muted-foreground">0 % · en cours</span>
+				) : (
+					<Eff v={l.Efficience} seuilVert={seuilVert} seuilOrange={seuilOrange} signe={l.SigneOptiprod} />
+				)}
+				{l.ProjetOptiprod && <span className="block whitespace-nowrap text-[10px] text-muted-foreground">OPTIPROD · {l.ProjetOptiprod}</span>}
 				{l.EfficienceAvec && <span className="block text-[10px] text-muted-foreground">dans {l.EfficienceAvec}</span>}
 			</td>
 			<td>{fmtEuros(l.CoutReel)}</td>
@@ -116,7 +123,11 @@ function BaseCalcul({ l, titre }: { l: LigneEfficience; titre: string }) {
 					<LigneBase libelle="+ heures sup. (HS)" valeur={fmtHeures(l.HS)} />
 					<LigneBase libelle="= heures payées (PH)" valeur={fmtHeures(l.PH)} resultat />
 					<LigneBase libelle="Heures std produites (WH)" valeur={fmtHeures(l.WH)} />
-					<LigneBase libelle="Eff. opé. = WH ÷ PH" valeur={fmtPct(enPct(l.Efficience))} resultat />
+					<LigneBase
+						libelle={l.SourceEfficience ? `Eff. opé. · OPTIPROD ${l.ProjetOptiprod ?? ""}` : "Eff. opé. = WH ÷ PH"}
+						valeur={l.SourceEfficience === "EN_COURS" ? "0 % · en cours" : fmtPct(enPct(l.Efficience))}
+						resultat
+					/>
 				</Bloc>
 				<Bloc titre="COÛT RÉEL">
 					<LigneBase libelle="Paie (HR PAID)" valeur={fmtEuros(l.CoutPaie)} />
@@ -207,7 +218,7 @@ function Groupe({
 									<Cellules l={c} seuilVert={seuilVert} seuilOrange={seuilOrange} />
 									<td className="!text-left">
 										<Link
-											href={zone ? `/workflows/details/${zone}?annee=${annee}&mois=${mois}` : `/workflows?vue=detail&annee=${annee}&mois=${mois}`}
+											href={zone ? `/workflows/details/${zone}?annee=${annee}&mois=${mois}` : `/workflows/details/HEADREST?annee=${annee}&mois=${mois}`}
 											className="text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
 										>
 											Détail ›

@@ -23,6 +23,8 @@ interface KpiCardsProps {
 	seuilOrange?: number
 	// Pas de paie pour le mois (ni les trois précédents) : pas de coût réel
 	sansPaie?: boolean
+	// Efficience du tableau de bord OPTIPROD (0 : suivi en cours) ; absente : efficience HS / HR
+	efficienceOptiprod?: number
 }
 
 function Carte({
@@ -70,8 +72,10 @@ function Carte({
 }
 
 // Indicateurs du cahier des charges (section X) pour un périmètre : usine ou zone
-export function KpiCards({ valeurs: v, seuilVert = 90, seuilOrange = 85, sansPaie }: KpiCardsProps) {
-	const ton = tonEfficience(v?.Efficience, seuilVert, seuilOrange)
+export function KpiCards({ valeurs: v, seuilVert = 90, seuilOrange = 85, sansPaie, efficienceOptiprod }: KpiCardsProps) {
+	const optiprod = efficienceOptiprod !== undefined
+	const efficience = optiprod ? efficienceOptiprod : v?.Efficience
+	const ton = tonEfficience(efficience, seuilVert, seuilOrange)
 	const tonCout = tonEfficience(v?.EfficienceCout, seuilVert, seuilOrange)
 	const reel = sansPaie ? "Paie à importer" : undefined
 	const sansReel = "text-base text-muted-foreground"
@@ -80,13 +84,21 @@ export function KpiCards({ valeurs: v, seuilVert = 90, seuilOrange = 85, sansPai
 		<div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 2xl:grid-cols-6">
 			<Carte
 				titre="Efficience"
-				formule="HS / HR"
+				formule={optiprod ? "source OPTIPROD" : "HS / HR"}
 				icone={Gauge}
 				accent="bg-blue-100 text-blue-600 dark:bg-blue-500/15"
-				valeur={fmtPct(v?.Efficience)}
+				valeur={fmtPct(efficience)}
 				valeurClasse={TON_TEXTE[ton]}
-				detail={`${fmtHeures(v?.HS)} std · ${fmtHeures(v?.HR)} réelles`}
-				aide="Heures standards produites (Syspro) divisées par les heures travaillées dans les cellules"
+				detail={
+					optiprod
+						? `${efficienceOptiprod ? "Tableau de bord OPTIPROD" : "En cours"} · HS / HR ${fmtPct(v?.Efficience)}`
+						: `${fmtHeures(v?.HS)} std · ${fmtHeures(v?.HR)} réelles`
+				}
+				aide={
+					optiprod
+						? "Efficience du mois du tableau de bord global OPTIPROD (heures standards ÷ heures de présence)"
+						: "Heures standards produites (Syspro) divisées par les heures travaillées dans les cellules"
+				}
 			/>
 			<Carte
 				titre="Efficience coût"

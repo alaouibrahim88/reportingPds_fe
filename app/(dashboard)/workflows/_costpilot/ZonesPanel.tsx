@@ -13,13 +13,16 @@ interface ZonesPanelProps {
 	seuilVert?: number
 	seuilOrange?: number
 	loading?: boolean
+	// Efficience OPTIPROD de la zone (0 : suivi en cours) ; absente : efficience HS / HR
+	efficienceZone?: (code: string, libelle: string) => number
 }
 
 // Efficience par zone, du plus faible au plus fort (les zones à surveiller en premier) ; clic : détail de la zone
-export function ZonesPanel({ zones, annee, mois, seuilVert = 90, seuilOrange = 85, loading }: ZonesPanelProps) {
-	const suivies = zones.filter((z) => (z.HR ?? 0) > 0).sort((a, b) => (a.Efficience ?? 0) - (b.Efficience ?? 0))
+export function ZonesPanel({ zones, annee, mois, seuilVert = 90, seuilOrange = 85, loading, efficienceZone }: ZonesPanelProps) {
+	const eff = (z: ZoneResume) => (efficienceZone ? efficienceZone(z.Code, z.Libelle) : z.Efficience)
+	const suivies = zones.filter((z) => (z.HR ?? 0) > 0).sort((a, b) => (eff(a) ?? 0) - (eff(b) ?? 0))
 	const machines = zones.filter((z) => !((z.HR ?? 0) > 0) && (z.HS ?? 0) > 0)
-	const echelle = Math.max(120, ...suivies.map((z) => z.Efficience ?? 0))
+	const echelle = Math.max(120, ...suivies.map((z) => eff(z) ?? 0))
 
 	return (
 		<div className="flex flex-col rounded-lg border border-border bg-card p-2 shadow-sm sm:p-3">
@@ -48,7 +51,9 @@ export function ZonesPanel({ zones, annee, mois, seuilVert = 90, seuilOrange = 8
 			) : (
 				<ul className="space-y-1">
 					{suivies.map((z) => {
-						const ton = tonEfficience(z.Efficience, seuilVert, seuilOrange)
+						const e = eff(z)
+						const enCours = efficienceZone !== undefined && !e
+						const ton = tonEfficience(e, seuilVert, seuilOrange)
 						return (
 							<li key={z.Code}>
 								<Link
@@ -59,7 +64,7 @@ export function ZonesPanel({ zones, annee, mois, seuilVert = 90, seuilOrange = 8
 										<span className="truncate font-medium text-foreground">{z.Libelle}</span>
 										<span className="flex items-center gap-1">
 											<span className={cn("rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ring-1 ring-inset", TON_PASTILLE[ton])}>
-												{fmtPct(z.Efficience)}
+												{enCours ? "0 % · en cours" : fmtPct(e)}
 											</span>
 											<ChevronRight className="h-3.5 w-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
 										</span>
@@ -67,7 +72,7 @@ export function ZonesPanel({ zones, annee, mois, seuilVert = 90, seuilOrange = 8
 									<div className="relative mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
 										<div
 											className={cn("h-full rounded-full", TON_BARRE[ton])}
-											style={{ width: `${Math.min(100, ((z.Efficience ?? 0) / echelle) * 100)}%` }}
+											style={{ width: `${Math.min(100, ((e ?? 0) / echelle) * 100)}%` }}
 										/>
 										<div className="absolute inset-y-0 w-px bg-foreground/40" style={{ left: `${(seuilVert / echelle) * 100}%` }} />
 									</div>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { AlertTriangle, BarChart3, Loader2, Settings2, ShieldCheck, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -9,6 +9,8 @@ import { ErreurCostPilot, getCostPilot } from "../api"
 import { fmtDateHeure, fmtDecimal, nomMois } from "../format"
 import { PeriodBar } from "../PeriodBar"
 import { IndicateursEfficience } from "./IndicateursEfficience"
+import { useEfficienceOptiprod, useUsineOptiprodParMois } from "../useEfficienceOptiprod"
+import { avecEfficienceOptiprod } from "./efficienceOptiprod"
 import { RapportCentres } from "./RapportCentres"
 import { EvolutionEfficience } from "./EvolutionEfficience"
 import { OrigineEcarts } from "./OrigineEcarts"
@@ -23,6 +25,7 @@ interface Props {
 // Page 1 : Monthly Efficiency Report du mois (fichier RH validé + heures et taux standards Syspro).
 // Consultation seule : import, validation, synchronisation et réglages sont dans la page Paramétrage.
 export function SyntheseMensuelle({ annee, mois, choisir, onglets }: Props) {
+	const optiprod = useEfficienceOptiprod(annee, mois)
 	const [donnees, setDonnees] = useState<SyntheseMois>()
 	const [chargement, setChargement] = useState(true)
 	const [erreur, setErreur] = useState<string>()
@@ -47,13 +50,29 @@ export function SyntheseMensuelle({ annee, mois, choisir, onglets }: Props) {
 	const s = d?.Synthese ?? undefined
 	const seuilVert = d?.SeuilVert ?? 90
 	const seuilOrange = d?.SeuilOrange ?? 85
+	// Efficience opérationnelle reprise d'OPTIPROD (usine, Production, centres de production) : jamais recalculée
+	const vue = useMemo(
+		() => (s ? avecEfficienceOptiprod(s.Groupes, s.Total, { disponible: optiprod.disponible, usine: optiprod.usine, signeUsine: optiprod.signeUsine, parProjet: optiprod.parProjet }) : undefined),
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[s, optiprod.disponible, optiprod.usine, optiprod.chargement]
+	)
+	// Mois du graphique d'évolution : le mois affiché, les 3 précédents et les mois validés
+	const moisEvolution = useMemo(() => {
+		const liste = [0, 1, 2, 3].map((i) => {
+			const dt = new Date(annee, mois - 1 - i, 1)
+			return { Annee: dt.getFullYear(), Mois: dt.getMonth() + 1 }
+		})
+		for (const p of d?.Evolution ?? []) if (!liste.some((m) => m.Annee === p.Annee && m.Mois === p.Mois)) liste.push({ Annee: p.Annee, Mois: p.Mois })
+		return liste
+	}, [annee, mois, d?.Evolution])
+	const usineParMois = useUsineOptiprodParMois(moisEvolution)
 	const alertes = [
 		...((s?.HeuresNonAffectees ?? 0) > 0 ? [`${fmtDecimal(s?.HeuresNonAffectees, 1)} h standards Syspro ne sont affectées à aucun centre de coûts (paramétrage).`] : []),
 		...(s?.Avertissements ?? []),
 	]
 
 	return (
-		<div className="min-h-screen">
+		<div className="min-h-screen w-full min-w-0">
 			<div className="mx-auto flex max-w-[2000px] flex-col gap-3 p-2 sm:p-3">
 				{/* En-tête compact sur une ligne : titre, pages, mois ; les chiffres du mois tiennent dans le premier écran */}
 				<div className="rounded-lg border bg-card px-3 py-2 shadow-sm sm:px-4">
@@ -138,9 +157,9 @@ export function SyntheseMensuelle({ annee, mois, choisir, onglets }: Props) {
 
 				{s && (
 					<>
-						<IndicateursEfficience total={s.Total} groupes={s.Groupes} seuilVert={seuilVert} seuilOrange={seuilOrange} />
-						<RapportCentres groupes={s.Groupes} total={s.Total} annee={annee} mois={mois} seuilVert={seuilVert} seuilOrange={seuilOrange} />
-						<EvolutionEfficience points={d?.Evolution ?? []} annee={annee} mois={mois} seuilVert={seuilVert} />
+						<IndicateursEfficience total={vue?.total} groupes={vue?.groupes ?? s.Groupes} seuilVert={seuilVert} seuilOrange={seuilOrange} optiprod={optiprod} />
+						<RapportCentres groupes={vue?.groupes ?? s.Groupes} total={vue?.total} annee={annee} mois={mois} seuilVert={seuilVert} seuilOrange={seuilOrange} />
+						<EvolutionEfficience points={d?.Evolution ?? []} usineParMois={usineParMois} annee={annee} mois={mois} seuilVert={seuilVert} />
 						<OrigineEcarts groupes={s.Groupes} />
 					</>
 				)}

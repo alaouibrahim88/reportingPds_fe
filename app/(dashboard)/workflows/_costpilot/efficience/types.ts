@@ -26,6 +26,11 @@ export interface LigneEfficience {
 	EcartTotal: number | null
 	// Centre dont les heures payées comptent dans l'efficience d'un autre centre
 	EfficienceAvec?: string | null
+	// Affichage seulement (efficienceOptiprod.ts) : efficience reprise d'OPTIPROD, ou EN_COURS (projet absent d'OPTIPROD : 0 %)
+	SourceEfficience?: "OPTIPROD" | "EN_COURS"
+	ProjetOptiprod?: string
+	// Statut OPTIPROD de cette efficience (good, moyen, bad) : couleur de la pastille, comme dans OPTIPROD
+	SigneOptiprod?: string | null
 }
 
 export interface GroupeEfficience {

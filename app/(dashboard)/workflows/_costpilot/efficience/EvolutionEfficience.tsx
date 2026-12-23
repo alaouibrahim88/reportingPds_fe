@@ -5,9 +5,12 @@ import { cn } from "@/lib/utils"
 import type { PointEvolution } from "./types"
 import { fmtEcart, fmtEuros, fmtPct, moisAbrege, nomMois } from "../format"
 import { enPct, fmtK, fmtPoints, fmtVariation } from "./format"
+import { evolutionAvecOptiprod } from "./efficienceOptiprod"
 
 interface Props {
 	points: PointEvolution[]
+	// Efficience usine OPTIPROD par mois (clé « annee-mois », en %) : remplace l'efficience opérationnelle de chaque mois
+	usineParMois: Record<string, number | null>
 	annee: number
 	mois: number
 	seuilVert: number
@@ -73,7 +76,51 @@ function Carte({ titre, sousTitre, children }: { titre: string; sousTitre: strin
 const axe = { fontSize: 11, fill: "hsl(var(--muted-foreground))" }
 
 // Évolution des mois validés (le mois affiché et les 3 précédents)
-export function EvolutionEfficience({ points, annee, mois, seuilVert }: Props) {
+// Valeurs de test pour les mois précédents sans fichier validé : tirées du mois affiché, remplacées dès que le vrai mois est validé
+const FACTEURS: [number, number, number][] = [
+	[0.95, 0.94, 1.03],
+	[0.97, 0.97, 1.01],
+	[0.99, 1.02, 0.98],
+]
+function avecMoisDeTest(points: PointEvolution[], annee: number, mois: number) {
+	const courant = points.find((p) => p.Annee === annee && p.Mois === mois)
+	if (!courant) return { points, exemples: new Set<number>() }
+	const exemples = new Set<number>()
+	const complets = [...points]
+	for (let i = 3; i >= 1; i--) {
+		const d = new Date(annee, mois - 1 - i, 1)
+		const a = d.getFullYear()
+		const m = d.getMonth() + 1
+		if (complets.some((p) => p.Annee === a && p.Mois === m)) continue
+		const [fEff, fFin, fCout] = FACTEURS[3 - i]
+		const coutReel = (courant.CoutReel ?? 0) * fCout
+		const coutStd = (courant.CoutStd ?? 0) * fCout * fFin
+		const ecartTaux = (courant.EcartTaux ?? 0) * fCout
+		const ecartTotal = coutReel - coutStd - ((courant.CoutReel ?? 0) - (courant.CoutStd ?? 0) - (courant.EcartTotal ?? 0)) * fCout
+		complets.push({
+			...courant,
+			Annee: a,
+			Mois: m,
+			PH: (courant.PH ?? 0) * fCout,
+			WH: (courant.WH ?? 0) * fCout * fEff,
+			Efficience: courant.Efficience === null ? null : courant.Efficience * fEff,
+			EfficienceFin: courant.EfficienceFin === null ? null : courant.EfficienceFin * fFin,
+			CoutReel: coutReel,
+			CoutStd: coutStd,
+			EcartTaux: ecartTaux,
+			EcartTemps: ecartTotal - ecartTaux,
+			EcartTotal: ecartTotal,
+		})
+		exemples.add(a * 12 + m)
+	}
+	complets.sort((x, y) => x.Annee * 12 + x.Mois - (y.Annee * 12 + y.Mois))
+	return { points: complets, exemples }
+}
+
+export function EvolutionEfficience({ points: reels, usineParMois, annee, mois, seuilVert }: Props) {
+	const avecTest = avecMoisDeTest(reels, annee, mois)
+	const exemples = avecTest.exemples
+	const points = evolutionAvecOptiprod(avecTest.points, usineParMois)
 	const courant = points.find((p) => p.Annee === annee && p.Mois === mois)
 	const precedents = points.filter((p) => p.Annee * 12 + p.Mois < annee * 12 + mois)
 	const precedent = precedents[precedents.length - 1]
@@ -90,7 +137,7 @@ export function EvolutionEfficience({ points, annee, mois, seuilVert }: Props) {
 	}
 
 	const donnees = points.map((p) => ({
-		nom: moisAbrege(p.Annee, p.Mois),
+		nom: moisAbrege(p.Annee, p.Mois) + (exemples.has(p.Annee * 12 + p.Mois) ? "*" : ""),
 		courant: p.Annee === annee && p.Mois === mois,
 		efficience: enPct(p.Efficience),
 		efficienceFin: enPct(p.EfficienceFin),
@@ -112,8 +159,14 @@ export function EvolutionEfficience({ points, annee, mois, seuilVert }: Props) {
 		<section className="flex flex-col gap-3 rounded-lg border bg-card p-3 shadow-sm sm:p-4">
 			<div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
 				<h3 className="text-[15px] font-semibold">Évolution : les {precedents.length} derniers mois et {nomMois(annee, mois).toLowerCase()}</h3>
-				<span className="text-xs text-muted-foreground">Mois validés seulement · le mois affiché est surligné</span>
+				<span className="text-xs text-muted-foreground">Le mois affiché est surligné</span>
 			</div>
+			{exemples.size > 0 && (
+				<p className="rounded-md border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+					Mois marqués * : valeurs de test (aucun fichier validé pour ces mois). Elles sont remplacées automatiquement dès que le fichier du mois est importé et
+					validé.
+				</p>
+			)}
 
 			<div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
 				<Variation

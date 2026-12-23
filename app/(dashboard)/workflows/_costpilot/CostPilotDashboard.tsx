@@ -15,11 +15,13 @@ import { ZonesPanel } from "./ZonesPanel"
 import { ZonesTable } from "./ZonesTable"
 import { SourcesStrip } from "./SourcesStrip"
 import { useMoisCostPilot } from "./useMoisCostPilot"
+import { useEfficienceOptiprod } from "./useEfficienceOptiprod"
 
 // CostPilot : efficience opérationnelle et financière de la main-d'oeuvre directe, du mois et sur 12 mois.
 // Consultation seule : synchronisation, fichier RH et paramètres sont dans la page Paramétrage.
 export function CostPilotDashboard({ onglets }: { onglets?: React.ReactNode } = {}) {
 	const { annee, mois, choisir } = useMoisCostPilot()
+	const optiprod = useEfficienceOptiprod(annee, mois)
 	const router = useRouter()
 	const [tableau, setTableau] = useState<Tableau>()
 	const [chargement, setChargement] = useState(true)
@@ -105,7 +107,7 @@ export function CostPilotDashboard({ onglets }: { onglets?: React.ReactNode } = 
 						)}
 
 						<div className="mt-3">
-							<KpiCards valeurs={t?.Usine} seuilVert={t?.SeuilVert} seuilOrange={t?.SeuilOrange} sansPaie={sansPaie} />
+							<KpiCards valeurs={t?.Usine} seuilVert={t?.SeuilVert} seuilOrange={t?.SeuilOrange} sansPaie={sansPaie} efficienceOptiprod={optiprod.usine} />
 						</div>
 						<div className="mt-3">
 							<SourcesStrip sources={t?.Sources} annee={annee} mois={mois} onOuvrirPaie={() => router.push(lienParametrage)} />
@@ -122,6 +124,7 @@ export function CostPilotDashboard({ onglets }: { onglets?: React.ReactNode } = 
 						seuilVert={t?.SeuilVert}
 						seuilOrange={t?.SeuilOrange}
 						loading={chargement}
+						efficienceZone={optiprod.parZone}
 					/>
 				</div>
 
